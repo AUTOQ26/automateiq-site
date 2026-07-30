@@ -153,6 +153,43 @@ async function handleChatbotAPI(req: Request): Promise<Response> {
   }
 }
 
+// ── Workflow Automation API endpoint ──
+
+async function handleWorkflowAPI(req: Request): Promise<Response> {
+  if (req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405 });
+  }
+
+  const stepDefs = [
+    { name: "Lead Captured", tool: "Typeform" },
+    { name: "CRM Updated", tool: "HubSpot" },
+    { name: "Team Notified", tool: "Slack" },
+    { name: "Welcome Email", tool: "SendGrid" },
+    { name: "Task Created", tool: "ClickUp" },
+    { name: "Dashboard Synced", tool: "Google Sheets" },
+  ];
+
+  const steps = [];
+  let totalDurationMs = 0;
+
+  for (let i = 0; i < stepDefs.length; i++) {
+    // Simulate realistic delay per step (50–200 ms)
+    const delay = 50 + Math.floor(Math.random() * 151);
+    await new Promise((r) => setTimeout(r, delay));
+
+    totalDurationMs += delay;
+    steps.push({
+      id: i + 1,
+      name: stepDefs[i].name,
+      tool: stepDefs[i].tool,
+      status: "success",
+      duration_ms: delay,
+    });
+  }
+
+  return Response.json({ steps, total_duration_ms: totalDurationMs });
+}
+
 // ── Assistant RAG API endpoint ──
 
 const ASSISTANT_SYSTEM_PROMPT = `You are an AI assistant for Acme Corp, a fictional B2B SaaS company. You answer questions based ONLY on the provided context — which comes from Acme Corp's internal knowledge base (policies, guides, documentation, and handbooks).
@@ -294,6 +331,11 @@ for (let attempt = 1; ; attempt++) {
         // Handle chatbot API endpoint
         if (pathname === "/api/chatbot") {
           return handleChatbotAPI(req);
+        }
+
+        // Handle workflow automation API endpoint
+        if (pathname === "/api/workflow") {
+          return handleWorkflowAPI(req);
         }
 
         // Handle assistant RAG API endpoint
