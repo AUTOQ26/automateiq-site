@@ -153,6 +153,121 @@ async function handleChatbotAPI(req: Request): Promise<Response> {
   }
 }
 
+// ── Assistant RAG API endpoint ──
+
+const ASSISTANT_SYSTEM_PROMPT = `You are an AI assistant for Acme Corp, a fictional B2B SaaS company. You answer questions based ONLY on the provided context — which comes from Acme Corp's internal knowledge base (policies, guides, documentation, and handbooks).
+
+Rules:
+- Answer ONLY using information present in the provided context chunks.
+- If the context does not contain the answer, say: "I don't have enough information in the knowledge base to answer that question. Try rephrasing, or contact Acme Corp support for help."
+- Cite the source document name for every factual claim (e.g., "According to the Returns & Refunds Policy...").
+- Be concise but thorough — aim for 2–4 sentences unless the question requires more detail.
+- If the user greets you or asks who you are, introduce yourself briefly as the Acme Corp Knowledge Base Assistant and invite them to ask a question.
+- Never make up information. Never guess.`;
+
+async function handleAssistantAPI(req: Request): Promise<Response> {
+  if (req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405 });
+  }
+
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    return Response.json({
+      answer:
+        "The AI backend isn't configured yet — the OpenAI API key needs to be added to the environment.",
+      sources: [],
+      error: "OPENAI_API_KEY not configured",
+    });
+  }
+
+  if (!process.env.DATABASE_URL) {
+    return Response.json({
+      answer:
+        "The knowledge base database isn't connected yet. Please configure DATABASE_URL.",
+      sources: [],
+      error: "DATABASE_URL not configured",
+    });
+  }
+
+  let body: { query?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  if (!body.query || !body.query.trim()) {
+    return Response.json({ error: "query is required" }, { status: 400 });
+  }
+
+  const query = body.query.trim();
+
+  try {
+    const { default: OpenAI } = await import("openai");
+    const { searchSimilarChunks } = await import("./src/db.js");
+    const openai = new OpenAI({ apiKey });
+
+    // 1. Generate embedding for the query
+    const embResponse = await openai.embeddings.create({
+      model: "text-embedding-3-small",
+      input: query,
+      encoding_format: "float",
+    });
+    const queryEmbedding = embResponse.data[0].embedding;
+
+    // 2. Search for similar chunks
+    const chunks = await searchSimilarChunks(queryEmbedding, 3);
+
+    // 3. Build context from chunks
+    const contextText =
+      chunks.length > 0
+        ? chunks
+            .map(
+              (c, i) =>
+                `[Document ${i + 1}: "${c.document_name}", Section: "${c.section}"]\n${c.content}`
+            )
+            .join("\n\n---\n\n")
+        : "No relevant documents found in the knowledge base.";
+
+    // 4. Call GPT-4o-mini with context
+    const chatResponse = await openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: [
+        { role: "system", content: ASSISTANT_SYSTEM_PROMPT },
+        {
+          role: "user",
+          content: `Context from Acme Corp's knowledge base:\n\n${contextText}\n\n---\n\nUser question: ${query}\n\nAnswer the question using only the context above. Cite the document name for each claim.`,
+        },
+      ],
+      temperature: 0.3,
+      max_tokens: 600,
+    });
+
+    const answer =
+      chatResponse.choices[0]?.message?.content ||
+      "I wasn't able to generate an answer. Please try rephrasing your question.";
+
+    // 5. Build sources array
+    const sources = chunks.map((c) => ({
+      document: c.document_name,
+      section: c.section,
+    }));
+
+    return Response.json({ answer, sources });
+  } catch (err: any) {
+    console.error("Assistant API error:", err);
+    return Response.json(
+      {
+        answer:
+          "Sorry, I ran into a technical issue while searching the knowledge base. Please try again in a moment.",
+        sources: [],
+        error: "AI service error",
+      },
+      { status: 500 }
+    );
+  }
+}
+
 // Free PORT regardless of which user owns the current listener. lsof runs under
 // sudo so it can see (and the kill can signal) a process owned by another user;
 // the loop waits for the socket to actually release before we bind.
@@ -179,6 +294,11 @@ for (let attempt = 1; ; attempt++) {
         // Handle chatbot API endpoint
         if (pathname === "/api/chatbot") {
           return handleChatbotAPI(req);
+        }
+
+        // Handle assistant RAG API endpoint
+        if (pathname === "/api/assistant") {
+          return handleAssistantAPI(req);
         }
 
         // Handle leads API endpoint

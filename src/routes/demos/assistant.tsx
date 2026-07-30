@@ -5,44 +5,11 @@ export const Route = createFileRoute("/demos/assistant")({
   component: AssistantDemo,
 });
 
-interface QA {
-  question: string;
+interface SearchResult {
   answer: string;
-  source: string;
+  sources: Array<{ document: string; section: string }>;
+  error?: string;
 }
-
-const sampleQAs: QA[] = [
-  {
-    question: "What is Acme Corp's return policy?",
-    answer:
-      "Acme Corp offers a 30-day money-back guarantee on all products. Returns must be initiated within 30 days of delivery, and items must be in original condition with all packaging included. Refunds are processed within 5–10 business days to the original payment method.",
-    source: "Returns & Refunds Policy (Section 2.1)",
-  },
-  {
-    question: "How do I set up two-factor authentication?",
-    answer:
-      "To enable 2FA, navigate to Settings → Security → Two-Factor Authentication. Click 'Enable', then scan the QR code with your authenticator app (Google Authenticator, Authy, or similar). Enter the 6-digit code to confirm. You'll also receive 10 backup codes — store these in a safe place.",
-    source: "Security Guide (Page 14)",
-  },
-  {
-    question: "What are the enterprise plan features?",
-    answer:
-      "The Enterprise plan includes: unlimited users, SSO/SAML integration, dedicated account manager, 99.99% SLA uptime guarantee, custom API rate limits, advanced audit logging, priority phone & email support, and quarterly business reviews. Pricing starts at $2,500/month with annual billing.",
-    source: "Pricing & Plans (Enterprise section)",
-  },
-  {
-    question: "How do I integrate with Salesforce?",
-    answer:
-      "Acme Corp provides a native Salesforce integration. Go to Integrations → CRM → Salesforce and click 'Connect'. You'll be redirected to Salesforce to authorize access. Once connected, you can sync contacts, deals, and custom objects bi-directionally. Field mapping is configurable under the 'Sync Settings' tab.",
-    source: "Integration Docs (Salesforce Connector)",
-  },
-  {
-    question: "What's the onboarding process for new teams?",
-    answer:
-      "New teams go through a 3-step onboarding: (1) Kickoff call with your dedicated CSM to align on goals and timeline, (2) Technical setup session where we configure SSO, user provisioning, and integrations, (3) Team training workshop — 90 minutes, hands-on, tailored to your workflows. Most teams are fully operational within 2 weeks.",
-    source: "Customer Success Playbook (Chapter 3)",
-  },
-];
 
 const suggestions: string[] = [
   "What is Acme Corp's return policy?",
@@ -50,32 +17,61 @@ const suggestions: string[] = [
   "What are the enterprise plan features?",
   "How do I integrate with Salesforce?",
   "What's the onboarding process for new teams?",
+  "What security certifications does Acme Corp have?",
 ];
+
+async function searchKnowledgeBase(query: string): Promise<SearchResult> {
+  const res = await fetch("/api/assistant", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    return {
+      answer:
+        data.answer ||
+        "Sorry, something went wrong. Please try again in a moment.",
+      sources: data.sources || [],
+      error: data.error || "api_error",
+    };
+  }
+
+  return {
+    answer: data.answer,
+    sources: data.sources || [],
+  };
+}
 
 function AssistantDemo() {
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<QA | null>(null);
+  const [result, setResult] = useState<SearchResult | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
 
-  const handleSearch = (q?: string) => {
-    const searchQuery = (q ?? query).trim().toLowerCase();
+  const handleSearch = async (q?: string) => {
+    const searchQuery = (q ?? query).trim();
     if (!searchQuery) return;
 
     setIsSearching(true);
     setHasSearched(true);
     setResult(null);
 
-    setTimeout(() => {
-      const match = sampleQAs.find(
-        (qa) =>
-          qa.question.toLowerCase().includes(searchQuery) ||
-          searchQuery.includes(qa.question.toLowerCase().split(" ").slice(0, 4).join(" ")) ||
-          qa.answer.toLowerCase().includes(searchQuery)
-      );
-      setResult(match || null);
+    try {
+      const data = await searchKnowledgeBase(searchQuery);
+      setResult(data);
+    } catch {
+      setResult({
+        answer:
+          "Sorry, I couldn't reach the knowledge base. Please check your connection and try again.",
+        sources: [],
+        error: "connection_error",
+      });
+    } finally {
       setIsSearching(false);
-    }, 1000 + Math.random() * 700);
+    }
   };
 
   return (
@@ -89,7 +85,8 @@ function AssistantDemo() {
           Custom AI Assistant Example
         </h1>
         <p className="mx-auto mt-4 max-w-xl text-lg text-gray-400">
-          Ask questions about a fictional business — and see how our AI assistant pulls answers directly from company documents.
+          Ask questions about a fictional business — and see how our AI assistant
+          pulls answers directly from company documents using RAG.
         </p>
       </section>
 
@@ -188,36 +185,69 @@ function AssistantDemo() {
                     style={{ animationDelay: "300ms" }}
                   />
                 </div>
-                <span className="text-sm text-gray-500">Searching knowledge base...</span>
+                <span className="text-sm text-gray-500">
+                  Searching knowledge base...
+                </span>
               </div>
             )}
 
             {!isSearching && result && (
-              <div className="rounded-xl border border-indigo-200 bg-white p-5 shadow-sm">
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 text-sm font-bold">
-                    AI
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-semibold text-gray-900">{result.question}</p>
-                    <p className="mt-2 text-sm leading-relaxed text-gray-600">{result.answer}</p>
-                    <div className="mt-3 flex items-center gap-2 border-t border-gray-100 pt-3">
-                      <svg
-                        className="h-4 w-4 text-gray-400"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={1.5}
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
-                        />
-                      </svg>
-                      <span className="text-xs text-gray-400">
-                        Source: {result.source}
-                      </span>
+              <div className="space-y-4">
+                {/* Answer card */}
+                <div className="rounded-xl border border-indigo-200 bg-white p-5 shadow-sm">
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 text-sm font-bold">
+                      AI
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm font-semibold text-gray-900">
+                        Answer
+                      </p>
+                      <p className="mt-2 text-sm leading-relaxed text-gray-600 whitespace-pre-wrap">
+                        {result.answer}
+                      </p>
+
+                      {/* Sources */}
+                      {result.sources.length > 0 && (
+                        <div className="mt-4 border-t border-gray-100 pt-3">
+                          <p className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
+                            Sources
+                          </p>
+                          <div className="space-y-2">
+                            {result.sources.map((src, i) => (
+                              <div
+                                key={i}
+                                className="flex items-start gap-2 text-xs text-gray-500"
+                              >
+                                <svg
+                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth={1.5}
+                                  viewBox="0 0 24 24"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
+                                  />
+                                </svg>
+                                <span>
+                                  <span className="font-medium text-gray-700">
+                                    {src.document}
+                                  </span>
+                                  {src.section && (
+                                    <span className="text-gray-400">
+                                      {" "}
+                                      — {src.section}
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -239,7 +269,9 @@ function AssistantDemo() {
                     d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
                   />
                 </svg>
-                <p className="mt-3 text-sm font-medium text-gray-500">No matching results found</p>
+                <p className="mt-3 text-sm font-medium text-gray-500">
+                  No matching results found
+                </p>
                 <p className="mt-1 text-xs text-gray-400">
                   Try rephrasing your question or pick a suggested query above.
                 </p>
@@ -265,7 +297,8 @@ function AssistantDemo() {
                   Ask a question to see the AI assistant in action
                 </p>
                 <p className="mt-1 text-xs text-gray-400">
-                  The assistant is trained on Acme Corp's policies, security guides, pricing docs, and integration manuals.
+                  The assistant is trained on Acme Corp's policies, security
+                  guides, pricing docs, and integration manuals.
                 </p>
               </div>
             )}
@@ -280,7 +313,9 @@ function AssistantDemo() {
             Your business, your knowledge base
           </h3>
           <p className="mt-2 text-sm text-gray-500">
-            We train custom AI assistants on your documents, policies, and processes — so your team and customers always get accurate, instant answers.
+            We train custom AI assistants on your documents, policies, and
+            processes — so your team and customers always get accurate, instant
+            answers.
           </p>
           <a
             href="/#contact"
