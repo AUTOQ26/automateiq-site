@@ -94,16 +94,32 @@ function PricingPage() {
                   </ul>
                 </div>
 
-                <a
-                  href="#contact"
-                  className={`mt-8 block rounded-xl px-6 py-3 text-center text-sm font-semibold transition-all ${
-                    tier.highlight
-                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25 hover:bg-indigo-700"
-                      : "border-2 border-gray-200 text-gray-700 hover:border-indigo-300 hover:text-indigo-600"
-                  }`}
-                >
-                  {tier.ctaLabel ?? "Book a Call"}
-                </a>
+                <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                  {tier.paymentLink && (
+                    <a
+                      href={tier.paymentLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`flex-1 rounded-xl px-4 py-3 text-center text-sm font-semibold transition-all ${
+                        tier.highlight
+                          ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25 hover:bg-indigo-700"
+                          : "bg-gray-900 text-white shadow-sm hover:bg-gray-800"
+                      }`}
+                    >
+                      Buy Now
+                    </a>
+                  )}
+                  <a
+                    href="#contact"
+                    className={`flex-1 rounded-xl px-4 py-3 text-center text-sm font-semibold transition-all ${
+                      tier.highlight
+                        ? "border-2 border-indigo-200 text-indigo-600 hover:bg-indigo-50"
+                        : "border-2 border-gray-200 text-gray-700 hover:border-indigo-300 hover:text-indigo-600"
+                    }`}
+                  >
+                    {tier.ctaLabel ?? "Book a Call"}
+                  </a>
+                </div>
               </div>
             ))}
           </div>

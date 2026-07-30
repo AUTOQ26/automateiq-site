@@ -8,6 +8,7 @@ export interface PricingTier {
   idealFor: string;
   extendedDetails: string[];
   ctaLabel?: string;
+  paymentLink?: string;
 }
 
 export const pricingTiers: PricingTier[] = [
@@ -33,6 +34,7 @@ export const pricingTiers: PricingTier[] = [
       "30 days of post-launch email support",
     ],
     ctaLabel: "Book a Call",
+    paymentLink: "https://buy.stripe.com/00w9AT6yj6Lx9YQ8ehcAo00",
   },
   {
     name: "Growth AI",
@@ -60,6 +62,7 @@ export const pricingTiers: PricingTier[] = [
       "90 days of priority support",
     ],
     ctaLabel: "Book a Call",
+    paymentLink: "https://buy.stripe.com/eVq4gzf4P6Lx9YQdyBcAo01",
   },
   {
     name: "Scale AI",
@@ -88,6 +91,7 @@ export const pricingTiers: PricingTier[] = [
       "Advanced analytics dashboard with ROI tracking",
     ],
     ctaLabel: "Book a Call",
+    paymentLink: "https://buy.stripe.com/eVq3cv09Vfi3ef6cuxcAo02",
   },
 ];
 
